@@ -1,6 +1,6 @@
 import { Embed, TEmbedParams, TReadPSD } from '../../main-embed';
 import { TKlEmbedProject, TKlProject } from '../../klecks/kl-types';
-import logoImg from 'url:/src/app/img/klecks-logo.png';
+import logoImg from 'url:/src/app/img/silhoumetry.svg';
 import { getEmbedUrl } from './get-embed-url';
 import { initLANG, LANG } from '../../language/language';
 import { THEME } from '../../theme/theme';
@@ -52,11 +52,11 @@ export class EmbedWrapper {
                 ['justifyContent', 'center'],
                 ['flexDirection', 'column'],
 
-                ['background', THEME.isDark() ? 'rgb(33, 33, 33)' : 'rgb(158,158,158)'],
+                ['background', THEME.isDark() ? '#20232a' : '#f7f5ef'],
 
                 ['fontFamily', 'system-ui, sans-serif'],
-                ['fontSize', '30px'],
-                ['color', '#e3e3e3'],
+                ['fontSize', '16px'],
+                ['color', THEME.isDark() ? '#f7f5ef' : '#25272c'],
             ];
             for (let i = 0; i < loadingStyleArr.length; i++) {
                 loadingScreen.style[loadingStyleArr[i][0] as any] = loadingStyleArr[i][1];
@@ -64,13 +64,10 @@ export class EmbedWrapper {
             loadingScreen.id = 'loading-screen';
             loadingScreen.append(
                 createImage({
-                    width: 150,
+                    width: 54,
                     height: 54,
-                    alt: 'Logo',
+                    alt: 'Silhoumetry',
                     src: p.logoImg ? p.logoImg : logoImg,
-                    css: {
-                        filter: THEME.isDark() && !p.logoImg ? 'invert(1)' : undefined,
-                    },
                 }),
             );
             loadingScreen.innerHTML +=

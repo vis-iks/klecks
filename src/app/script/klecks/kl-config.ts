@@ -4,5 +4,5 @@ type TKlConfig = {
 };
 
 export const KL_CONFIG: TKlConfig = {
-    filenameBase: 'Klecks',
+    filenameBase: 'Silhoumetry',
 };

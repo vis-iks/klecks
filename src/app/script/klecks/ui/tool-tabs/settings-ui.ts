@@ -3,7 +3,6 @@ import { getIconSvg, getIconUrl } from '../../../icon/icon';
 import { BB } from '../../../bb/bb';
 import { LANG, LANGUAGE_STRINGS, LS_LANGUAGE_KEY } from '../../../language/language';
 import { languages } from '../../../../languages/languages';
-import klecksLogoImg from 'url:/src/app/img/klecks-logo.png';
 import { LocalStorage } from '../../../bb/base/local-storage';
 import { THEME, TTheme } from '../../../theme/theme';
 import { addIsDarkListener, css, nullToUndefined } from '../../../bb/base/base';
@@ -14,7 +13,6 @@ import { showModal } from '../modals/base/show-modal';
 import { createImage } from '../../../bb/base/ui';
 import { PixelatedZoomToggle } from '../components/pixelated-zoom-toggle';
 
-const bitbofLogoImg = getIconUrl('bitbof-logo');
 const uiSwapImg = getIconUrl('ui-swap-lr');
 export type TSettingsUiParams = {
     onLeftRight: () => void;
@@ -235,91 +233,17 @@ export class SettingsUi {
 
         if (customAbout) {
             this.rootEl.append(customAbout);
-            if (!customAbout.innerHTML) {
-                const minimalAbout = BB.el({
-                    parent: customAbout,
-                    css: {
-                        textAlign: 'center',
-                    },
-                });
-                minimalAbout.append(
-                    BB.el({
-                        content: [
-                            createImage({
-                                alt: 'icon',
-                                height: 20,
-                                src: bitbofLogoImg,
-                                css: {
-                                    verticalAlign: 'middle',
-                                },
-                            }),
-                            ' ',
-                            BB.el({
-                                tagName: 'a',
-                                content: 'bitbof',
-                                props: {
-                                    href: 'https://bitbof.com',
-                                    target: '_blank',
-                                    tabIndex: -1,
-                                },
-                            }),
-                            ' © 2026',
-                            BB.el({ tagName: 'br' }),
-                        ],
-                    }),
-                    makeLicenses(),
-                );
-            }
-        } else {
-            const versionEl = BB.el({
-                parent: this.rootEl,
-                css: {
-                    textAlign: 'center',
-                },
-                content: [
-                    createImage({
-                        alt: 'Klecks',
-                        className: 'dark-invert',
-                        height: 25,
-                        src: klecksLogoImg,
-                    }),
-                    BB.el({ tagName: 'br' }),
-                    createImage({
-                        alt: 'icon',
-                        height: 20,
-                        src: bitbofLogoImg,
-                        css: {
-                            verticalAlign: 'middle',
-                        },
-                    }),
-                    ' ',
-                    BB.el({
-                        tagName: 'a',
-                        content: 'bitbof',
-                        props: {
-                            href: 'https://bitbof.com',
-                            target: '_blank',
-                            tabIndex: -1,
-                        },
-                    }),
-                    ' © 2025',
-                    BB.el({ tagName: 'br' }),
-                ],
-            });
-
-            versionEl.append(
-                makeLicenses(),
-                document.createTextNode(' | '),
-                BB.el({
-                    tagName: 'a',
-                    content: LANG('source-code'),
-                    props: {
-                        href: 'https://klecks.org',
-                        target: '_blank',
-                    },
-                }),
-            );
         }
+        this.rootEl.append(BB.el({
+            css: { textAlign: 'center' },
+            content: [
+                'Silhoumetry',
+                BB.el({ tagName: 'br' }),
+                'Drawing engine based on Klecks © bitbof',
+                BB.el({ tagName: 'br' }),
+                makeLicenses(),
+            ],
+        }));
 
         window.addEventListener('storage', (e) => {
             if (e.key !== LS_LANGUAGE_KEY) {

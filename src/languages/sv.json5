@@ -1265,7 +1265,7 @@
   'import-unsupported-file': {
     hint: 'e.g. user tried to open a WAV',
     original: 'Unsupported file type. See Help for supported types.',
-    value: 'Kleki stöder inte denna filtyp. Se Hjälpsidan för stödda filtyper.'
+    value: 'Silhoumetry stöder inte denna filtyp. Se Hjälpsidan för stödda filtyper.'
   },
   'import-broken-file': {
     hint: 'if an image file is broken',

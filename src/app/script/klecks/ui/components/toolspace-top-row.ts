@@ -1,6 +1,6 @@
 import { getIconSvg, getIconUrl } from '../../../icon/icon';
 import { BB } from '../../../bb/bb';
-import klecksLogoImg from 'url:/src/app/img/klecks-logo.png';
+import silhoumetryLogo from 'url:/src/app/img/silhoumetry.svg';
 import { LANG } from '../../../language/language';
 import { PointerListener } from '../../../bb/input/pointer-listener';
 import { css } from '../../../bb/base/base';
@@ -88,9 +88,9 @@ export class ToolspaceTopRow {
         const logoButton = createButton({
             onClick: p.onLogo,
             title: LANG('home'),
-            image: p.logoImg ?? klecksLogoImg,
+            image: p.logoImg ?? silhoumetryLogo,
             contain: true,
-            darkInvert: true,
+            darkInvert: false,
         });
         logoButton.el.classList.add('kl-tool-row-border-right');
         css(logoButton.el, {
