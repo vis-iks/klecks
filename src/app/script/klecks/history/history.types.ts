@@ -63,6 +63,7 @@ export type THistoryEntryData = {
 };
 
 export type THistoryEntry = {
+    strokesUsed?: number;
     timestamp: number; // maybe for comparing with indexedDB?
     memoryEstimateBytes: number;
     description?: string; // human-readable description of the action. e.g. 'brush stroke'

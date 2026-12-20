@@ -644,7 +644,13 @@ export class PointerListener {
                     downPageX: dragObj.downPageX,
                     downPageY: dragObj.downPageY,
                 });
-                this.onPointerCallback?.(outEvent);
+                // The embed and editor bundles each load this module, so share the flag on the frame.
+                window.silhoumetryPointerCancelled = event.type === 'pointercancel';
+                try {
+                    this.onPointerCallback?.(outEvent);
+                } finally {
+                    window.silhoumetryPointerCancelled = false;
+                }
             };
 
             this.targetElement.addEventListener(

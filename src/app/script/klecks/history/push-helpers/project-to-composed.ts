@@ -5,10 +5,13 @@ import { getNextLayerId } from '../get-next-layer-id';
 import { BB } from '../../../bb/bb';
 
 export function projectToComposed(project: TKlProject): THistoryEntryDataComposed {
-    let lastId: string = '';
+    let activeLayerId = '';
     const layerMap = Object.fromEntries(
         project.layers.map((layer, index) => {
-            lastId = getNextLayerId();
+            const id = getNextLayerId();
+            if (index === (project.activeLayerIndex ?? project.layers.length - 1)) {
+                activeLayerId = id;
+            }
             let tiles: THistoryEntryLayerTile[] = [];
 
             if (layer.image instanceof Array) {
@@ -32,7 +35,7 @@ export function projectToComposed(project: TKlProject): THistoryEntryDataCompose
             }
 
             return [
-                lastId,
+                id,
                 {
                     name: layer.name,
                     opacity: layer.opacity,
@@ -54,7 +57,7 @@ export function projectToComposed(project: TKlProject): THistoryEntryDataCompose
             height: project.height,
         },
         selection: {},
-        activeLayerId: lastId,
+        activeLayerId,
         layerMap,
     };
 }

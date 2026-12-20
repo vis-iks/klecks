@@ -91,6 +91,7 @@ export function trimOldestEntries(entries: THistoryEntry[]): THistoryEntry[] {
         entries = [
             {
                 timestamp: entries[oldestIndex].timestamp,
+                strokesUsed: entries[oldestIndex].strokesUsed,
                 memoryEstimateBytes,
                 description: 'oldest',
                 data: composedData,

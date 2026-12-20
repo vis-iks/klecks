@@ -9,6 +9,13 @@ import { asyncThrow, randomUuid } from './bb/base/base';
 import { initIconCss } from './icon/icon';
 import { getMixModeStr } from './klecks/canvas/get-mix-mode';
 
+declare global {
+    interface Window {
+        silhoumetryHost?: KlApp['host'];
+        silhoumetryPointerCancelled?: boolean;
+    }
+}
+
 initIconCss();
 
 export type TEmbedParams = {
@@ -77,6 +84,8 @@ export class Embed {
             this.loadingScreenTextEl = null;
 
             document.body.append(this.klApp.getElement());
+            window.silhoumetryHost = this.klApp.host;
+            window.dispatchEvent(new Event('silhoumetry-host-ready'));
         } catch (e) {
             this.initError('' + e);
             console.error(e);

@@ -99,6 +99,7 @@ export class KlHistory {
             timestamp: Date.now(),
             memoryEstimateBytes: estimateBytes(entryData),
             data: entryData,
+            strokesUsed: this.countGestures(),
         };
 
         if (replaceTop && this.index > 0) {
@@ -181,5 +182,25 @@ export class KlHistory {
 
     isPaused(): boolean {
         return this.pauseStack > 0;
+    }
+
+    // Store the cumulative count so that merging old entries preserves the budget.
+    markTopAsGesture(): void {
+        this.entries[this.index].strokesUsed = this.countGestures() + 1;
+    }
+
+    countGestures(): number {
+        return this.entries[this.index].strokesUsed ?? 0;
+    }
+
+    setStrokesUsed(count: number): void {
+        if (this.totalActions || !Number.isSafeInteger(count) || count < 0) {
+            throw new Error('Restore a non-negative stroke count before editing the project.');
+        }
+        this.entries[0].strokesUsed = count;
+    }
+
+    dropRedo(): void {
+        this.entries.length = this.index + 1;
     }
 }

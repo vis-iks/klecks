@@ -100,6 +100,7 @@ export type TKlProjectLayer = TKlNamedLayer<
 export type TProjectId = string;
 
 export type TKlProject = {
+    activeLayerIndex?: number;
     width: number; // int
     height: number; // int
     layers: TKlProjectLayer[];

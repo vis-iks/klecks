@@ -156,6 +156,22 @@ type TKlAppToolId =
     | 'rotate'
     | 'zoom';
 
+type THostPolicy = {
+    tools?: TKlAppToolId[];
+    brushes?: TBrushId[];
+    palette?: TRgb[];
+    strokeLimit?: number | null;
+    lockDestructive?: boolean;
+    lockedLayers?: number[];
+};
+
+type THostEvent = {
+    type: string;
+    strokesUsed: number;
+    strokeLimit: number | null;
+    time: number;
+} & Record<string, unknown>;
+
 export class KlApp {
     private readonly rootEl: HTMLElement;
     private uiWidth: number;
@@ -378,7 +394,39 @@ export class KlApp {
         let currentBrushUi: TBrushUiInstance<any>;
         let currentBrushId: TBrushId;
         let lastNonEraserBrushId: TBrushId;
-        let currentLayerIndex: number = this.klCanvas.getLayerCount() - 1;
+        let currentLayerIndex: number =
+            this.klHistory.getComposed().layerMap[this.klHistory.getComposed().activeLayerId].index;
+
+        let hostPolicy: THostPolicy = {};
+        const hostListeners = new Set<(event: THostEvent) => void>();
+        const emitHost = (type: string, data: Record<string, unknown> = {}) => {
+            const ev = {
+                type,
+                ...data,
+                strokesUsed: this.klHistory.countGestures(),
+                strokeLimit: hostPolicy.strokeLimit ?? null,
+                time: performance.now(),
+            };
+            hostListeners.forEach((listener) => listener(ev));
+        };
+        const snapToPalette = (c: TRgb): TRgb => {
+            const pal = hostPolicy.palette;
+            if (!pal || pal.length === 0) {
+                return c;
+            }
+            let best = pal[0];
+            let bestD = Infinity;
+            for (const p of pal) {
+                const d = (p.r - c.r) ** 2 + (p.g - c.g) ** 2 + (p.b - c.b) ** 2;
+                if (d < bestD) {
+                    bestD = d;
+                    best = p;
+                }
+            }
+            return { r: best.r, g: best.g, b: best.b };
+        };
+        let isRefusedStroke = false;
+        let suppressUndoEvent = false;
 
         // when cycling through brushes you need to know the next non-eraser brush
         const getNextBrushId = (): TBrushId => {
@@ -401,6 +449,7 @@ export class KlApp {
 
         const brushSettingService = new KL.BrushSettingService({
             onSetColor: (color) => {
+                color = snapToPalette(color);
                 this.klColorSlider.setColor(color);
                 currentBrushUi.setColor(color);
                 this.mobileColorUi.setColor(color);
@@ -434,6 +483,20 @@ export class KlApp {
         });
 
         drawEventChain.setChainOut(((event: TDrawEvent) => {
+            // Refuse the whole gesture before the brush touches the document.
+            if (event.type === 'down') {
+                const limit = hostPolicy.strokeLimit;
+                isRefusedStroke = limit != null && this.klHistory.countGestures() >= limit;
+                if (isRefusedStroke) {
+                    emitHost('gesture-refused', { reason: 'budget' });
+                }
+            }
+            if (isRefusedStroke) {
+                if (event.type === 'up') {
+                    isRefusedStroke = false;
+                }
+                return;
+            }
             if (event.type === 'down') {
                 this.toolspace.style.pointerEvents = 'none';
                 currentBrushUi.startLine(event.x, event.y, event.pressure);
@@ -447,7 +510,22 @@ export class KlApp {
             }
             if (event.type === 'up') {
                 this.toolspace.style.pointerEvents = '';
+                const isCancelled = window.silhoumetryPointerCancelled;
+                const pushesBefore = this.klHistory.getTotalIndex();
                 currentBrushUi.endLine();
+                const didPush = this.klHistory.getTotalIndex() !== pushesBefore;
+                if (didPush && isCancelled) {
+                    suppressUndoEvent = true;
+                    undo();
+                    suppressUndoEvent = false;
+                    this.klHistory.dropRedo();
+                    emitHost('gesture-cancelled');
+                } else if (didPush) {
+                    this.klHistory.markTopAsGesture();
+                    emitHost('gesture-committed');
+                } else if (isCancelled) {
+                    emitHost('gesture-cancelled', { pushed: false });
+                }
                 this.easel.requestRender();
             }
             if (event.type === 'line') {
@@ -521,6 +599,9 @@ export class KlApp {
                 return;
             }
             propagateUndoRedoChanges(result.type, composedBefore);
+            if (!suppressUndoEvent) {
+                emitHost('undo');
+            }
             if (showMessage) {
                 this.statusOverlay.out(LANG('undo'), true);
             }
@@ -534,6 +615,7 @@ export class KlApp {
                 return;
             }
             propagateUndoRedoChanges(result.type, composedBefore);
+            emitHost('redo');
             if (showMessage) {
                 this.statusOverlay.out(LANG('redo'), true);
             }
@@ -962,7 +1044,7 @@ export class KlApp {
                         Math.max(0.005, 0.03 / this.easel.getTransform().scale),
                     );
                 }
-                if (comboStr === 'enter' && !isRepeat) {
+                if (comboStr === 'enter' && !isRepeat && !hostPolicy.lockDestructive) {
                     if (!applyUncommitted()) {
                         this.klCanvas.layerFill(
                             currentLayerIndex,
@@ -983,7 +1065,7 @@ export class KlApp {
                         event.preventDefault();
                     }
                 }
-                if (['delete', 'backspace'].includes(comboStr) && !isRepeat) {
+                if (['delete', 'backspace'].includes(comboStr) && !isRepeat && !hostPolicy.lockDestructive) {
                     clearLayer(true);
                 }
                 if ((comboStr === 'ctrl+shift+e' || comboStr === 'shift+ctrl+e') && !isRepeat) {
@@ -1365,6 +1447,11 @@ export class KlApp {
         this.toolspaceInner.append(this.toolspaceToolRow.getElement());
 
         const setBrushColor = (p_color: TRgb) => {
+            const snapped = snapToPalette(p_color);
+            if (snapped.r !== p_color.r || snapped.g !== p_color.g || snapped.b !== p_color.b) {
+                p_color = snapped;
+                this.klColorSlider.setColor(p_color);
+            }
             currentColor = p_color;
             currentBrushUi.setColor(p_color);
             brushSettingService.emitColor(p_color);
@@ -1401,6 +1488,10 @@ export class KlApp {
         };
 
         const setCurrentBrush = (brushId: TBrushId) => {
+            if (hostPolicy.brushes && !hostPolicy.brushes.includes(brushId)) {
+                emitHost('brush-refused', { brushId });
+                return;
+            }
             if (currentBrushUi && brushId !== currentBrushId) {
                 currentBrushUi.freeResources?.();
             }
@@ -1426,6 +1517,10 @@ export class KlApp {
         };
 
         const setCurrentLayer = (index: number) => {
+            if (hostPolicy.lockedLayers?.includes(index)) {
+                emitHost('layer-refused', { index });
+                return false;
+            }
             currentLayerIndex = index;
             currentBrushUi.setLayer(this.klCanvas.getLayer(currentLayerIndex));
         };
@@ -1633,7 +1728,10 @@ export class KlApp {
         this.layersUi = new KL.LayersUi({
             klCanvas: this.klCanvas,
             onSelect: (layerIndex, pushHistory) => {
-                setCurrentLayer(layerIndex);
+                if (setCurrentLayer(layerIndex) === false) {
+                    this.layersUi.update(currentLayerIndex);
+                    return;
+                }
 
                 if (pushHistory) {
                     const topEntry = this.klHistory.getEntries().at(-1)!.data;
@@ -2327,7 +2425,56 @@ export class KlApp {
             });
         }
         this.saveReminder?.init();
+
+        const originalSetTool = this.easel.setTool.bind(this.easel);
+        this.easel.setTool = (toolId: TKlAppToolId) => {
+            if (hostPolicy.tools && !hostPolicy.tools.includes(toolId)) {
+                emitHost('tool-refused', { toolId });
+                return;
+            }
+            originalSetTool(toolId);
+            emitHost('tool-changed', { toolId });
+        };
+        this.klHistory.addListener(() => emitHost('document-changed'));
+        this.host = {
+            setPolicy: (policy: THostPolicy) => {
+                hostPolicy = { ...policy };
+                if (policy.brushes && !policy.brushes.includes(currentBrushId)) {
+                    setCurrentBrush(policy.brushes[0] as TBrushId);
+                }
+                if (policy.tools && !policy.tools.includes(this.easel.getTool())) {
+                    originalSetTool('brush');
+                    this.toolspaceToolRow.setActive('brush');
+                }
+                if (policy.palette) {
+                    setBrushColor(snapToPalette(currentColor));
+                }
+                emitHost('policy-changed', { policy: hostPolicy });
+            },
+            on: (listener: (event: THostEvent) => void) => {
+                hostListeners.add(listener);
+                return () => hostListeners.delete(listener);
+            },
+            undo: () => undo(),
+            redo: () => redo(),
+            setStrokesUsed: (count: number) => this.klHistory.setStrokesUsed(count),
+            getStrokesUsed: () => this.klHistory.countGestures(),
+            getLayerCount: () => this.klCanvas.getLayerCount(),
+            getLayerImageData: (index: number) => {
+                const layer = this.klCanvas.getLayer(index);
+                return layer.context.getImageData(0, 0, layer.canvas.width, layer.canvas.height);
+            },
+            getLayerPNG: (index: number) =>
+                canvasToBlob(this.klCanvas.getLayer(index).canvas, 'image/png'),
+            setMirrored: (isMirrored: boolean) => this.easel.setIsMirrored(isMirrored),
+            setTabsVisible: (ids: string[], isVisible: boolean) => {
+                ids.forEach((id) => mainTabRow?.setIsVisible(id, isVisible));
+            },
+            getProject: () => this.klCanvas.getProject(),
+        };
     }
+
+    readonly host;
 
     // -------- interface --------
 
