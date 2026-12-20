@@ -126,6 +126,7 @@ function getToolspaceLayout(uiHeight: number): {
 }
 
 type TKlAppOptionsEmbed = {
+    canvasOnly?: { background: string; padding: number };
     url: string;
     enableImageDropperImport?: boolean; // default false
     onSubmit: (onSuccess: () => void, onError: () => void) => void;
@@ -214,6 +215,14 @@ export class KlApp {
     }
 
     private updateCollapse(): void {
+        if (this.embed?.canvasOnly) {
+            this.mobileUi.setIsVisible(false);
+            this.toolspace.style.display = 'none';
+            css(this.easel.getElement(), { left: 0 });
+            this.easel.setSize(this.uiWidth, this.uiHeight);
+            this.statusOverlay.setWide(true);
+            return;
+        }
         this.mobileUi.setOrientation(this.uiLayout);
         if (this.uiWidth < this.collapseThreshold) {
             this.mobileUi.setIsVisible(true);
@@ -484,7 +493,7 @@ export class KlApp {
 
         drawEventChain.setChainOut(((event: TDrawEvent) => {
             // Refuse the whole gesture before the brush touches the document.
-            if (event.type === 'down') {
+            if (event.type === 'down' || event.type === 'line') {
                 const limit = hostPolicy.strokeLimit;
                 isRefusedStroke = limit != null && this.klHistory.countGestures() >= limit;
                 if (isRefusedStroke) {
@@ -492,7 +501,7 @@ export class KlApp {
                 }
             }
             if (isRefusedStroke) {
-                if (event.type === 'up') {
+                if (event.type === 'up' || event.type === 'line') {
                     isRefusedStroke = false;
                 }
                 return;
@@ -508,11 +517,16 @@ export class KlApp {
                 this.easelBrush.setLastDrawEvent({ x: event.x, y: event.y });
                 this.easel.requestRender();
             }
-            if (event.type === 'up') {
+            if (event.type === 'up' || event.type === 'line') {
                 this.toolspace.style.pointerEvents = '';
                 const isCancelled = window.silhoumetryPointerCancelled;
                 const pushesBefore = this.klHistory.getTotalIndex();
-                currentBrushUi.endLine();
+                if (event.type === 'line') {
+                    currentBrushUi.getBrush().drawLineSegment(event.x0, event.y0, event.x1, event.y1);
+                    this.easelBrush.setLastDrawEvent({ x: event.x1, y: event.y1 });
+                } else {
+                    currentBrushUi.endLine();
+                }
                 const didPush = this.klHistory.getTotalIndex() !== pushesBefore;
                 if (didPush && isCancelled) {
                     suppressUndoEvent = true;
@@ -526,11 +540,6 @@ export class KlApp {
                 } else if (isCancelled) {
                     emitHost('gesture-cancelled', { pushed: false });
                 }
-                this.easel.requestRender();
-            }
-            if (event.type === 'line') {
-                currentBrushUi.getBrush().drawLineSegment(event.x0, event.y0, event.x1, event.y1);
-                this.easelBrush.setLastDrawEvent({ x: event.x1, y: event.y1 });
                 this.easel.requestRender();
             }
         }) as any);
@@ -659,6 +668,8 @@ export class KlApp {
             },
         });
 
+        // Shift-click supplies both endpoints on press. Wait for release so a cancel paints nothing.
+        let pendingLine: (() => void) | undefined;
         this.easelBrush = new EaselBrush({
             radius: 5,
             onLineStart: (e) => {
@@ -686,6 +697,16 @@ export class KlApp {
                 } as any);
             },
             onLineEnd: () => {
+                if (pendingLine) {
+                    const draw = pendingLine;
+                    pendingLine = undefined;
+                    if (window.silhoumetryPointerCancelled) {
+                        emitHost('gesture-cancelled');
+                    } else {
+                        draw();
+                    }
+                    return;
+                }
                 // expects TDrawEvent
                 drawEventChain.chainIn({
                     type: 'up',
@@ -695,8 +716,7 @@ export class KlApp {
                 } as any);
             },
             onLine: (p1, p2) => {
-                // expects TDrawEvent
-                drawEventChain.chainIn({
+                const draw = () => drawEventChain.chainIn({
                     type: 'line',
                     x0: p1.x,
                     y0: p1.y,
@@ -704,7 +724,12 @@ export class KlApp {
                     y1: p2.y,
                     pressure0: 1,
                     pressure1: 1,
-                } as any);
+                });
+                if (this.embed?.canvasOnly) {
+                    pendingLine = draw;
+                } else {
+                    draw();
+                }
             },
         });
 
@@ -723,6 +748,7 @@ export class KlApp {
 
         let isFirstTransform = true;
         this.easel = new Easel({
+            canvasOnly: this.embed?.canvasOnly,
             onBeforeRender: () => {
                 currentBrushUi?.getBrush().transferToCanvas?.();
             },
@@ -856,7 +882,9 @@ export class KlApp {
                 this.toolspaceToolRow.setEnableZoomIn(transform.scale !== EASEL_MAX_SCALE);
                 this.toolspaceToolRow.setEnableZoomOut(transform.scale !== EASEL_MIN_SCALE);
 
-                if (isScaleOrAngleChanged && !isFirstTransform) {
+                if (this.embed?.canvasOnly && isScaleOrAngleChanged) {
+                    emitHost('zoom-changed', { scale: transform.scale });
+                } else if (isScaleOrAngleChanged && !isFirstTransform) {
                     this.statusOverlay.out({
                         type: 'transform',
                         scale: transform.scale,
@@ -954,6 +982,10 @@ export class KlApp {
                 if (isRedo) {
                     event.preventDefault();
                     redo();
+                }
+                // The host handles brush and tool shortcuts when the panels are hidden.
+                if (this.embed?.canvasOnly) {
+                    return;
                 }
                 if (!this.embed) {
                     if (['ctrl+s', 'cmd+s'].includes(comboStr) && !isRepeat) {
@@ -2460,6 +2492,11 @@ export class KlApp {
             emitHost('tool-changed', { toolId });
         };
         this.klHistory.addListener(() => emitHost('document-changed'));
+        brushSettingService.subscribe(({ type }) => {
+            if (type === 'color') {
+                emitHost('color-changed', { color: brushSettingService.getColor() });
+            }
+        });
         this.host = {
             setPolicy: (policy: THostPolicy) => {
                 hostPolicy = { ...policy };
@@ -2482,6 +2519,25 @@ export class KlApp {
             on: (listener: (event: THostEvent) => void) => {
                 hostListeners.add(listener);
                 return () => hostListeners.delete(listener);
+            },
+            selectTool: (tool: 'penBrush' | 'eraserBrush' | 'hand') => {
+                this.toolspaceToolRow.setActive(tool === 'hand' ? 'hand' : 'brush', true);
+                if (tool !== 'hand') {
+                    brushTabRow.open(tool);
+                }
+            },
+            setBrushSize: (radius: number) => brushSettingService.setSize(radius),
+            setBrushOpacity: (opacity: number) => brushSettingService.setOpacity(opacity),
+            setColor: (color: TRgb) => brushSettingService.setColor(color),
+            isDrawing: () => this.easel.getIsLocked(),
+            getHistoryState: () => ({
+                canUndo: this.klHistory.canUndo(),
+                canRedo: this.klHistory.canRedo(),
+            }),
+            fit: () => this.easel.fitTransform(true),
+            zoom: (direction: 1 | -1) => {
+                const scale = this.easel.getTransform().scale;
+                this.easel.scale(zoomByStep(scale, direction / 2) / scale);
             },
             undo: () => undo(),
             redo: () => redo(),

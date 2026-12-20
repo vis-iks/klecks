@@ -43,6 +43,7 @@ function getToolEntries<GToolId extends string>(
 }
 
 export type TEaselParams<GToolId extends string> = {
+    canvasOnly?: { background: string; padding: number };
     width: number; // size of DOM element
     height: number; // size of DOM element
     project: TEaselProject;
@@ -67,6 +68,7 @@ export class Easel<GToolId extends string> {
     private readonly mirrorIndicatorEl: HTMLElement;
     private readonly selectionIndicatorEl: HTMLElement;
     private readonly viewport: ProjectViewport;
+    private readonly fitPadding: number;
     private readonly pointerPreprocessor: EaselPointerPreprocessor;
     private readonly pointerListener: PointerListener;
     private readonly windowPointerListener: (e: PointerEvent) => void;
@@ -263,6 +265,7 @@ export class Easel<GToolId extends string> {
             this.viewport.getTransform(),
             { width: this.width, height: this.height },
             true,
+            Math.min(this.fitPadding, this.width / 4, this.height / 4),
         );
     }
 
@@ -334,7 +337,9 @@ export class Easel<GToolId extends string> {
             }),
         ) as Record<TEaselToolTrigger, GToolId | undefined>;
 
+        this.fitPadding = p.canvasOnly?.padding ?? 0;
         this.viewport = new ProjectViewport({
+            background: p.canvasOnly?.background,
             width: this.width,
             height: this.height,
             project: {
@@ -727,6 +732,7 @@ export class Easel<GToolId extends string> {
 
     // update and render
     setSize(width: number, height: number): void {
+        const wasFitted = this.fitPadding > 0 && isTransformEqual(this.targetTransform, this.getFitTransform());
         const m = createMatrixFromTransform(this.viewport.getTransform());
         const canvasCenterPoint = applyToPoint(inverse(m), {
             x: this.width / 2,
@@ -742,6 +748,10 @@ export class Easel<GToolId extends string> {
         this.selectionRenderer.setSize(width, height);
         this.getActiveTool().onResize?.(width, height);
         this.viewport.setSize(width, height);
+        if (wasFitted) {
+            this.setTargetTransform(this.getFitTransform(), true);
+            return;
+        }
         const transform = this.viewport.getTransform();
         this.setTargetTransform(
             createTransform(

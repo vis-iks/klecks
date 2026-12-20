@@ -492,7 +492,7 @@ export class KlColorSlider {
             g: parseInt('' + c.g),
             b: parseInt('' + c.b),
         };
-        this.updatePrimaryHSV(BB.ColorConverter.toHSV(c));
+        this.updatePrimaryHSV(BB.ColorConverter.toHSV(new BB.RGB(c.r, c.g, c.b)));
         this.controlH.style.left =
             parseInt('' + ((this.primaryColorHsv.h / 359) * this.width - 1)) + 'px';
         this.updateSVCanvas();

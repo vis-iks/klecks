@@ -20,6 +20,7 @@ initIconCss();
 
 export type TEmbedParams = {
     project?: TKlEmbedProject;
+    canvasOnly?: { background: string; padding: number };
     onSubmit: (onSuccess: () => void, onError: () => void) => void;
     embedUrl?: string;
     logoImg?: string;
@@ -74,6 +75,7 @@ export class Embed {
                 aboutEl: this.p.aboutEl,
                 embed: {
                     url: this.p.embedUrl,
+                    canvasOnly: this.p.canvasOnly,
                     enableImageDropperImport: !!this.p.enableImageDropperImport,
                     onSubmit: this.p.onSubmit,
                 },
