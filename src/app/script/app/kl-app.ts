@@ -434,10 +434,10 @@ export class KlApp {
                 return lastNonEraserBrushId;
             }
             const keyArr = (Object.keys(KL.BRUSHES_UI) as TBrushId[]).filter(
-                (item) => item !== 'eraserBrush',
+                (item) => item !== 'eraserBrush' && (!hostPolicy.brushes || hostPolicy.brushes.includes(item)),
             );
             const i = keyArr.findIndex((item) => item === currentBrushId);
-            return keyArr[(i + 1) % keyArr.length];
+            return keyArr[(i + 1) % keyArr.length] ?? currentBrushId;
         };
 
         const sizeWatcher = (val: number) => {
@@ -1488,10 +1488,6 @@ export class KlApp {
         };
 
         const setCurrentBrush = (brushId: TBrushId) => {
-            if (hostPolicy.brushes && !hostPolicy.brushes.includes(brushId)) {
-                emitHost('brush-refused', { brushId });
-                return;
-            }
             if (currentBrushUi && brushId !== currentBrushId) {
                 currentBrushUi.freeResources?.();
             }
@@ -1542,7 +1538,27 @@ export class KlApp {
             },
         });
 
-        brushDiv.append(colorDiv);
+        const swatches = BB.el({
+            css: { display: 'flex', flexWrap: 'wrap', gap: 6, margin: '0 10px' },
+        });
+        const showPalette = (palette: TRgb[] = []) => {
+            this.klColorSlider.getElement().style.display = palette.length ? 'none' : '';
+            this.klColorSlider.getOutputElement().style.display = palette.length ? 'none' : 'flex';
+            swatches.replaceChildren();
+            for (const color of palette) {
+                const button = document.createElement('button');
+                const rgb = BB.ColorConverter.toRgbStr(color);
+                button.title = rgb;
+                button.setAttribute('aria-label', rgb);
+                css(button, { width: 44, height: 44, background: rgb, borderRadius: 6 });
+                button.onclick = () => {
+                    this.klColorSlider.setColor(color);
+                    setBrushColor(color);
+                };
+                swatches.append(button);
+            }
+        };
+        brushDiv.append(swatches, colorDiv);
         BB.append(colorDiv, [
             this.klColorSlider.getElement(),
             this.klColorSlider.getOutputElement(),
@@ -1595,6 +1611,14 @@ export class KlApp {
                 return (Object.keys(KL.BRUSHES_UI) as TBrushId[]).map(createTab);
             })(),
         });
+        const openBrush = brushTabRow.open.bind(brushTabRow);
+        brushTabRow.open = (id: TBrushId) => {
+            if (hostPolicy.brushes && !hostPolicy.brushes.includes(id)) {
+                emitHost('brush-refused', { brushId: id });
+                return;
+            }
+            openBrush(id);
+        };
         BB.append(brushDiv, [
             brushTabRow.getElement(),
             ...Object.entries(KL.BRUSHES_UI).map(([b]) => brushUiMap[b].getElement()),
@@ -2439,9 +2463,13 @@ export class KlApp {
         this.host = {
             setPolicy: (policy: THostPolicy) => {
                 hostPolicy = { ...policy };
-                if (policy.brushes && !policy.brushes.includes(currentBrushId)) {
-                    setCurrentBrush(policy.brushes[0] as TBrushId);
+                for (const id of Object.keys(KL.BRUSHES_UI) as TBrushId[]) {
+                    brushTabRow.setIsVisible(id, !policy.brushes || policy.brushes.includes(id));
                 }
+                if (policy.brushes?.length && !policy.brushes.includes(currentBrushId)) {
+                    brushTabRow.open(policy.brushes[0]);
+                }
+                showPalette(policy.palette);
                 if (policy.tools && !policy.tools.includes(this.easel.getTool())) {
                     originalSetTool('brush');
                     this.toolspaceToolRow.setActive('brush');
@@ -2466,6 +2494,7 @@ export class KlApp {
             },
             getLayerPNG: (index: number) =>
                 canvasToBlob(this.klCanvas.getLayer(index).canvas, 'image/png'),
+            getIsMirrored: () => this.easel.getIsMirrored(),
             setMirrored: (isMirrored: boolean) => this.easel.setIsMirrored(isMirrored),
             setTabsVisible: (ids: string[], isVisible: boolean) => {
                 ids.forEach((id) => mainTabRow?.setIsVisible(id, isVisible));
